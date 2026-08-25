@@ -1,0 +1,547 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ApexSales - Dynamic Sales Analytics Dashboard</title>
+    <!-- Google Fonts: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- FontAwesome 6 Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Chart.js CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- Custom CSS -->
+    <link rel="stylesheet" href="style.css">
+</head>
+<body class="theme-dark">
+    <div class="app-container">
+        <!-- Top Navigation Bar -->
+        <header class="top-nav">
+            <div class="brand-section">
+                <div class="logo-icon">
+                    <i class="fa-solid fa-chart-line"></i>
+                </div>
+                <div>
+                    <h1 class="brand-title">ApexSales <span class="badge-pro">Live</span></h1>
+                    <p class="brand-subtitle">Real-Time Supabase Sales Intelligence</p>
+                </div>
+            </div>
+
+            <!-- Header Actions & Controls -->
+            <div class="header-actions">
+                <!-- Data Source Indicator -->
+                <div id="connectionStatusBadge" class="status-badge status-warning" title="Click to view connection info">
+                    <span class="status-dot"></span>
+                    <span id="connectionStatusText">Checking Config...</span>
+                </div>
+
+                <!-- Open SQL Setup Modal Button -->
+                <button id="openSchemaModalBtn" class="btn btn-secondary btn-sm" title="View & Copy Supabase SQL Setup Script">
+                    <i class="fa-solid fa-database"></i> SQL Setup
+                </button>
+
+                <!-- Connection Inspector Button -->
+                <button id="openInspectorModalBtn" class="btn btn-secondary btn-sm" title="Inspect Live Supabase Data & Test Connection">
+                    <i class="fa-solid fa-stethoscope"></i> Test Connection
+                </button>
+
+                <!-- Add Sale / Order Button -->
+                <button id="openAddSaleModalBtn" class="btn btn-primary btn-sm" title="Create New Sale Transaction">
+                    <i class="fa-solid fa-plus"></i> New Sale
+                </button>
+
+                <!-- Theme Toggle Button -->
+                <button id="themeToggleBtn" class="btn btn-icon" title="Toggle Light/Dark Theme">
+                    <i class="fa-solid fa-moon"></i>
+                </button>
+            </div>
+        </header>
+
+        <!-- Configuration Banner (Shown if credentials need setup or demo mode) -->
+        <section id="configBanner" class="alert-banner alert-warning" style="display: none;">
+            <div class="alert-icon"><i class="fa-solid fa-triangle-exclamation"></i></div>
+            <div class="alert-content">
+                <strong id="configBannerTitle">Supabase Configuration:</strong>
+                <span id="configBannerMsg">Credentials configured in <code>app.js</code>. Currently displaying live dashboard data.</span>
+            </div>
+            <div class="alert-actions">
+                <button id="bannerSqlBtn" class="btn btn-sm btn-outline-warning"><i class="fa-solid fa-code"></i> View SQL Schema</button>
+                <button id="dismissBannerBtn" class="alert-close" aria-label="Dismiss alert"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+        </section>
+
+        <!-- Error Notification Banner -->
+        <section id="errorBanner" class="alert-banner alert-danger" style="display: none;">
+            <div class="alert-icon"><i class="fa-solid fa-circle-exclamation"></i></div>
+            <div class="alert-content">
+                <strong id="errorBannerTitle">Database Not Initialized:</strong>
+                <span id="errorBannerMsg">Supabase tables/functions are not created yet. Click <strong>SQL Setup</strong> to initialize your database. Displaying simulation mode.</span>
+            </div>
+            <div class="alert-actions">
+                <button id="errorSqlBtn" class="btn btn-sm btn-outline-warning"><i class="fa-solid fa-database"></i> SQL Setup</button>
+                <button id="retryBtn" class="btn btn-sm btn-outline"><i class="fa-solid fa-rotate-right"></i> Retry</button>
+            </div>
+        </section>
+
+        <!-- Dynamic Date Filter Control Bar -->
+        <section class="filter-panel">
+            <div class="filter-main-row">
+                <!-- Mode Switch: Single Date vs Range -->
+                <div class="toggle-group" role="tablist">
+                    <button id="singleDateModeBtn" class="btn-toggle active" role="tab" aria-selected="true">
+                        <i class="fa-regular fa-calendar"></i> Single Date
+                    </button>
+                    <button id="rangeDateModeBtn" class="btn-toggle" role="tab" aria-selected="false">
+                        <i class="fa-regular fa-calendar-days"></i> Date Range
+                    </button>
+                </div>
+
+                <!-- Quick Range Presets (Active in Range Mode) -->
+                <div id="quickPresetsContainer" class="quick-presets-group">
+                    <button class="btn-chip active" data-preset="today">Today</button>
+                    <button class="btn-chip" data-preset="yesterday">Yesterday</button>
+                    <button class="btn-chip" data-preset="7days">Last 7 Days</button>
+                    <button class="btn-chip" data-preset="30days">Last 30 Days</button>
+                    <button class="btn-chip" data-preset="thismonth">This Month</button>
+                    <button class="btn-chip" data-preset="alltime">All Time</button>
+                </div>
+
+                <!-- Single Date Picker Inputs -->
+                <div id="singleDateContainer" class="date-input-wrapper">
+                    <button id="prevDateBtn" class="btn btn-icon btn-secondary" title="Previous Day">
+                        <i class="fa-solid fa-chevron-left"></i>
+                    </button>
+                    <div class="input-with-icon">
+                        <i class="fa-regular fa-calendar input-icon"></i>
+                        <input type="date" id="datePicker" class="date-input" aria-label="Select Date">
+                    </div>
+                    <button id="nextDateBtn" class="btn btn-icon btn-secondary" title="Next Day">
+                        <i class="fa-solid fa-chevron-right"></i>
+                    </button>
+                    <button id="todayBtn" class="btn btn-secondary" title="Jump to Today">
+                        <i class="fa-solid fa-bullseye"></i> Today
+                    </button>
+                </div>
+
+                <!-- Range Date Inputs (Hidden by default) -->
+                <div id="rangeDateContainer" class="date-range-wrapper" style="display: none;">
+                    <div class="input-with-icon">
+                        <i class="fa-regular fa-calendar input-icon"></i>
+                        <input type="date" id="startDatePicker" class="date-input" aria-label="Start Date">
+                    </div>
+                    <span class="range-separator">to</span>
+                    <div class="input-with-icon">
+                        <i class="fa-regular fa-calendar input-icon"></i>
+                        <input type="date" id="endDatePicker" class="date-input" aria-label="End Date">
+                    </div>
+                    <button id="applyRangeBtn" class="btn btn-primary">
+                        <i class="fa-solid fa-filter"></i> Apply
+                    </button>
+                </div>
+
+                <!-- Current Selected Date Display & Refresh Button -->
+                <div class="date-display-summary">
+                    <div class="summary-text-box">
+                        <span class="date-summary-label">Reporting Period:</span>
+                        <span id="selectedDateDisplay" class="date-summary-value">Loading...</span>
+                    </div>
+                    <button id="refreshBtn" class="btn btn-icon btn-ghost" title="Refresh Live Data">
+                        <i class="fa-solid fa-arrows-rotate" id="refreshIcon"></i>
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- Main Dashboard Viewport -->
+        <main class="dashboard-content">
+            <!-- Loading Overlay -->
+            <div id="loadingOverlay" class="loading-overlay" style="display: none;">
+                <div class="spinner-box">
+                    <div class="spinner"></div>
+                    <p class="loading-text">Synchronizing with Supabase...</p>
+                </div>
+            </div>
+
+            <!-- Empty Results State -->
+            <div id="emptyState" class="empty-state-card" style="display: none;">
+                <div class="empty-icon"><i class="fa-solid fa-box-open"></i></div>
+                <h3>No Sales Recorded</h3>
+                <p>There are no transactions recorded for <strong id="emptyStateDate"></strong>.</p>
+                <div class="empty-actions">
+                    <button id="emptyStateAddBtn" class="btn btn-primary"><i class="fa-solid fa-plus"></i> Record a Sale</button>
+                    <button id="emptyStateTodayBtn" class="btn btn-secondary"><i class="fa-solid fa-bullseye"></i> Jump to Today</button>
+                </div>
+            </div>
+
+            <!-- Dashboard Data Grid -->
+            <div id="dashboardDataGrid" class="dashboard-grid">
+                <!-- 1. Metric KPI Cards -->
+                <section class="kpi-grid">
+                    <!-- Total Sales -->
+                    <div class="kpi-card card-sales">
+                        <div class="kpi-header">
+                            <span class="kpi-title">Total Revenue</span>
+                            <div class="kpi-icon-badge icon-sales">
+                                <i class="fa-solid fa-dollar-sign"></i>
+                            </div>
+                        </div>
+                        <div class="kpi-body">
+                            <h2 class="kpi-value" id="kpiTotalSales">$0.00</h2>
+                            <div class="kpi-footer">
+                                <span class="kpi-badge positive" id="kpiSalesGrowth"><i class="fa-solid fa-arrow-trend-up"></i> +14.2%</span>
+                                <span class="kpi-subtext">vs previous period</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Total Orders -->
+                    <div class="kpi-card card-orders">
+                        <div class="kpi-header">
+                            <span class="kpi-title">Total Orders</span>
+                            <div class="kpi-icon-badge icon-orders">
+                                <i class="fa-solid fa-bag-shopping"></i>
+                            </div>
+                        </div>
+                        <div class="kpi-body">
+                            <h2 class="kpi-value" id="kpiTotalOrders">0</h2>
+                            <div class="kpi-footer">
+                                <span class="kpi-badge neutral" id="kpiOrdersRate"><i class="fa-solid fa-receipt"></i> Completed</span>
+                                <span class="kpi-subtext">processed sales</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Total Customers -->
+                    <div class="kpi-card card-customers">
+                        <div class="kpi-header">
+                            <span class="kpi-title">Active Customers</span>
+                            <div class="kpi-icon-badge icon-customers">
+                                <i class="fa-solid fa-users"></i>
+                            </div>
+                        </div>
+                        <div class="kpi-body">
+                            <h2 class="kpi-value" id="kpiTotalCustomers">0</h2>
+                            <div class="kpi-footer">
+                                <span class="kpi-badge info" id="kpiCustomerType"><i class="fa-solid fa-user-check"></i> Unique</span>
+                                <span class="kpi-subtext">active buyers</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Average Order Value (AOV) -->
+                    <div class="kpi-card card-aov">
+                        <div class="kpi-header">
+                            <span class="kpi-title">Avg. Order Value</span>
+                            <div class="kpi-icon-badge icon-aov">
+                                <i class="fa-solid fa-calculator"></i>
+                            </div>
+                        </div>
+                        <div class="kpi-body">
+                            <h2 class="kpi-value" id="kpiAverageOrderValue">$0.00</h2>
+                            <div class="kpi-footer">
+                                <span class="kpi-badge positive" id="kpiAovBadge"><i class="fa-solid fa-chart-simple"></i> Avg/Basket</span>
+                                <span class="kpi-subtext">revenue per order</span>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- 2. Charts Section: Timeline Trend (Full Width) -->
+                <section class="charts-grid-top">
+                    <div class="chart-card card-full-span">
+                        <div class="chart-card-header">
+                            <div>
+                                <h3 class="chart-title"><i class="fa-solid fa-chart-area"></i> Revenue & Order Volume Timeline</h3>
+                                <p class="chart-subtitle">Hourly / Daily distribution of revenue and transaction volume</p>
+                            </div>
+                            <div class="chart-legend-custom">
+                                <span class="legend-item"><span class="legend-dot-revenue"></span> Revenue ($)</span>
+                                <span class="legend-item"><span class="legend-dot-orders"></span> Orders</span>
+                            </div>
+                        </div>
+                        <div class="chart-wrapper line-chart-wrapper">
+                            <canvas id="salesTimelineChart"></canvas>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- 3. Charts Section: Category & Destination (Two Columns) -->
+                <section class="charts-grid-bottom">
+                    <!-- Sales by SIM Mode / Type -->
+                    <div class="chart-card">
+                        <div class="chart-card-header">
+                            <div>
+                                <h3 class="chart-title"><i class="fa-solid fa-sim-card"></i> SIM Type Distribution</h3>
+                                <p class="chart-subtitle">Revenue split between eSIM and Plastic SIM plans</p>
+                            </div>
+                        </div>
+                        <div class="chart-wrapper doughnut-chart-wrapper">
+                            <canvas id="salesByCategoryChart"></canvas>
+                        </div>
+                    </div>
+
+                    <!-- Sales by Destination / Region -->
+                    <div class="chart-card">
+                        <div class="chart-card-header">
+                            <div>
+                                <h3 class="chart-title"><i class="fa-solid fa-earth-americas"></i> Top Regional Markets</h3>
+                                <p class="chart-subtitle">Revenue share by destination country & region</p>
+                            </div>
+                        </div>
+                        <div class="chart-wrapper doughnut-chart-wrapper">
+                            <canvas id="paymentMethodChart"></canvas>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- 4. Tables Section: Top Products & Recent Transactions -->
+                <section class="tables-grid">
+                    <!-- Top Selling Products Table -->
+                    <div class="table-card">
+                        <div class="table-card-header">
+                            <div>
+                                <h3 class="table-title"><i class="fa-solid fa-fire"></i> Top-Selling Products</h3>
+                                <p class="table-subtitle">Leading items ranked by revenue and units sold</p>
+                            </div>
+                        </div>
+                        <div class="table-responsive">
+                            <table class="data-table" id="topProductsTable">
+                                <thead>
+                                    <tr>
+                                        <th>Product Name</th>
+                                        <th>Category</th>
+                                        <th class="text-right">Units Sold</th>
+                                        <th class="text-right">Revenue</th>
+                                        <th class="text-right">Share</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="topProductsTableBody">
+                                    <!-- Dynamic rows -->
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <!-- Recent Orders / Transactions -->
+                    <div class="table-card">
+                        <div class="table-card-header flex-between">
+                            <div>
+                                <h3 class="table-title"><i class="fa-solid fa-clock-rotate-left"></i> Recent Transactions</h3>
+                                <p class="table-subtitle">Live stream of captured sales orders</p>
+                            </div>
+                            <div class="table-actions">
+                                <div class="table-search-box">
+                                    <i class="fa-solid fa-magnifying-glass"></i>
+                                    <input type="text" id="orderSearchInput" placeholder="Filter customer, ID, method..." class="table-search-input">
+                                </div>
+                                <button id="exportCsvBtn" class="btn btn-sm btn-secondary" title="Export transactions to CSV">
+                                    <i class="fa-solid fa-file-csv"></i> CSV
+                                </button>
+                            </div>
+                        </div>
+                        <div class="table-responsive">
+                            <table class="data-table" id="recentOrdersTable">
+                                <thead>
+                                    <tr>
+                                        <th>Order ID</th>
+                                        <th>Customer</th>
+                                        <th>Date & Time</th>
+                                        <th>Method</th>
+                                        <th class="text-right">Amount</th>
+                                        <th class="text-center">Status</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="recentOrdersTableBody">
+                                    <!-- Dynamic rows -->
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </section>
+            </div>
+        </main>
+
+        <!-- Footer -->
+        <footer class="dashboard-footer">
+            <p>ApexSales Analytics &bull; Backend: <strong>Supabase REST & PostgreSQL RPC</strong></p>
+            <p class="footer-meta">Real-time reactive charts &bull; Dynamic date filtering &bull; Instant Supabase sync</p>
+        </footer>
+    </div>
+
+    <!-- Modal: Add New Sale -->
+    <div id="addSaleModal" class="modal-backdrop" style="display: none;">
+        <div class="modal-card">
+            <div class="modal-header">
+                <div class="modal-title-wrap">
+                    <div class="modal-icon"><i class="fa-solid fa-cart-plus"></i></div>
+                    <div>
+                        <h3 class="modal-title">Record New Sale</h3>
+                        <p class="modal-subtitle">Add a live transaction directly into Supabase</p>
+                    </div>
+                </div>
+                <button id="closeAddSaleModalBtn" class="modal-close-btn">&times;</button>
+            </div>
+            <form id="addSaleForm" class="modal-body">
+                <div class="form-group">
+                    <label for="customerNameInput">Customer Name</label>
+                    <input type="text" id="customerNameInput" class="form-input" placeholder="e.g. Sarah Jenkins" required>
+                </div>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="productNameInput">Product / Item</label>
+                        <input type="text" id="productNameInput" class="form-input" placeholder="e.g. Wireless Pro Headset" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="productCategoryInput">Category</label>
+                        <select id="productCategoryInput" class="form-input" required>
+                            <option value="Electronics">Electronics</option>
+                            <option value="Apparel & Fashion">Apparel & Fashion</option>
+                            <option value="Home & Office">Home & Office</option>
+                            <option value="Health & Beauty">Health & Beauty</option>
+                            <option value="Books & Media">Books & Media</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="saleAmountInput">Total Amount ($ USD)</label>
+                        <input type="number" id="saleAmountInput" class="form-input" placeholder="199.99" step="0.01" min="0.01" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="saleQuantityInput">Quantity</label>
+                        <input type="number" id="saleQuantityInput" class="form-input" value="1" min="1" required>
+                    </div>
+                </div>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="paymentMethodInput">Payment Method</label>
+                        <select id="paymentMethodInput" class="form-input" required>
+                            <option value="Credit Card">Credit Card (Stripe)</option>
+                            <option value="Apple Pay">Apple Pay</option>
+                            <option value="PayPal">PayPal</option>
+                            <option value="Bank Wire">Bank Wire</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="orderStatusInput">Order Status</label>
+                        <select id="orderStatusInput" class="form-input" required>
+                            <option value="Completed">Completed</option>
+                            <option value="Pending">Pending</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" id="cancelAddSaleBtn" class="btn btn-secondary">Cancel</button>
+                    <button type="submit" id="submitSaleBtn" class="btn btn-primary"><i class="fa-solid fa-check"></i> Save Transaction</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal: SQL Setup & Schema Helper -->
+    <div id="schemaModal" class="modal-backdrop" style="display: none;">
+        <div class="modal-card modal-lg">
+            <div class="modal-header">
+                <div class="modal-title-wrap">
+                    <div class="modal-icon icon-sql"><i class="fa-solid fa-database"></i></div>
+                    <div>
+                        <h3 class="modal-title">Supabase Database Setup</h3>
+                        <p class="modal-subtitle">Execute this script in your Supabase SQL Editor in 3 steps</p>
+                    </div>
+                </div>
+                <button id="closeSchemaModalBtn" class="modal-close-btn">&times;</button>
+            </div>
+            <div class="modal-body">
+                <div class="steps-guide">
+                    <div class="step-item">
+                        <span class="step-num">1</span>
+                        <span>Open <a href="https://supabase.com/dashboard" target="_blank" class="link-highlight">Supabase Dashboard</a> and choose your project.</span>
+                    </div>
+                    <div class="step-item">
+                        <span class="step-num">2</span>
+                        <span>Navigate to the <strong>SQL Editor</strong> tab from the left navigation bar.</span>
+                    </div>
+                    <div class="step-item">
+                        <span class="step-num">3</span>
+                        <span>Click <strong>New Query</strong>, paste the script below, and hit <strong>Run</strong>.</span>
+                    </div>
+                </div>
+                <div class="code-preview-wrap">
+                    <div class="code-preview-header">
+                        <span><i class="fa-solid fa-code"></i> supabase_rpc_schema.sql</span>
+                        <button id="copySqlBtn" class="btn btn-sm btn-primary"><i class="fa-regular fa-copy"></i> Copy SQL</button>
+                    </div>
+                    <pre class="code-box"><code id="sqlCodeContent">-- Loading schema script...</code></pre>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button id="doneSchemaModalBtn" class="btn btn-secondary">Close</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal: Database Inspector & Diagnostics -->
+    <div id="inspectorModal" class="modal-backdrop" style="display: none;">
+        <div class="modal-card modal-lg">
+            <div class="modal-header">
+                <div class="modal-title-wrap">
+                    <div class="modal-icon icon-sql"><i class="fa-solid fa-stethoscope"></i></div>
+                    <div>
+                        <h3 class="modal-title">Live Supabase Database Inspector</h3>
+                        <p class="modal-subtitle">Test connection, query tables, and check Row Level Security (RLS)</p>
+                    </div>
+                </div>
+                <button id="closeInspectorModalBtn" class="modal-close-btn">&times;</button>
+            </div>
+            <div class="modal-body">
+                <div class="inspector-controls">
+                    <button id="runDiagnosticsBtn" class="btn btn-primary btn-sm"><i class="fa-solid fa-play"></i> Run Live Diagnostic Probe</button>
+                    <span id="diagnosticStatusText" class="text-muted" style="font-size: 13px;">Click to scan your Supabase tables</span>
+                </div>
+
+                <div id="diagnosticResultsWrap" class="diagnostic-results-card" style="display: none;">
+                    <div class="diagnostic-grid" id="diagnosticGrid">
+                        <!-- Probes output -->
+                    </div>
+                </div>
+
+                <div id="rlsNoticeBox" class="alert-banner alert-warning" style="display: none;">
+                    <div class="alert-icon"><i class="fa-solid fa-shield-halved"></i></div>
+                    <div class="alert-content">
+                        <strong>RLS (Row Level Security) Notice:</strong>
+                        <p style="margin: 4px 0 8px;">If Supabase returned 0 rows, your tables may have Row Level Security enabled without a public SELECT policy. Run this in your Supabase SQL Editor to grant read access:</p>
+                        <pre style="background: rgba(0,0,0,0.4); padding: 8px; border-radius: 4px; font-size: 12px; overflow-x: auto;"><code>ALTER TABLE public.orders DISABLE ROW LEVEL SECURITY;
+ALTER TABLE public.sales DISABLE ROW LEVEL SECURITY;
+ALTER TABLE public.products DISABLE ROW LEVEL SECURITY;</code></pre>
+                        <button id="copyRlsFixBtn" class="btn btn-sm btn-outline-warning" style="margin-top: 6px;"><i class="fa-regular fa-copy"></i> Copy RLS Fix SQL</button>
+                    </div>
+                </div>
+
+                <div class="code-preview-wrap">
+                    <div class="code-preview-header">
+                        <span><i class="fa-solid fa-database"></i> Live Raw Rows from Supabase</span>
+                        <span id="inspectorRowCountBadge" class="badge-tag">0 rows</span>
+                    </div>
+                    <pre class="code-box"><code id="inspectorRawJson">Click "Run Live Diagnostic Probe" to test.</code></pre>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button id="doneInspectorModalBtn" class="btn btn-secondary">Close</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Notification Popup -->
+    <div id="toastNotification" class="toast-container" style="display: none;">
+        <div class="toast-card">
+            <i id="toastIcon" class="fa-solid fa-circle-check toast-icon"></i>
+            <span id="toastMessage">Action completed successfully!</span>
+        </div>
+    </div>
+
+    <!-- Application Script -->
+    <script src="app.js"></script>
+</body>
+</html>
